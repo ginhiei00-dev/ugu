@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<script>try{var t=localStorage.getItem("blipsmith.theme");document.documentElement.dataset.theme=t==="light"?"light":"dark"}catch(e){document.documentElement.dataset.theme="dark"}</script>
+<title>Blipsmith – retro &amp; UI sound maker</title>
+<style>
+/* === LAYOUT === */
+/* Blipsmith – dark studio theme. Mobile first; two columns from 860px. */
+:root{
+  /* Theme 1 (default): white on black */
+  color-scheme:dark;
+  --bg:#000; --panel:#0c0c0c; --raise:#1c1c1c; --line:#555; --field:#000; --item:#111;
+  --text:#fff; --mute:#c4c4c4; --accent:#fff; --accent-ink:#000; --wave:#fff; --wave-dim:#7c7c7c; --env:#a8a8a8;
+  --r:14px;
+  --sans:"Avenir Next","Segoe UI",system-ui,-apple-system,Roboto,sans-serif;
+  --mono:ui-monospace,"SF Mono",Consolas,monospace;
+}
+/* Theme 2: black on white */
+:root[data-theme="light"]{
+  color-scheme:light;
+  --bg:#fff; --panel:#f3f3f3; --raise:#e2e2e2; --line:#7a7a7a; --field:#fff; --item:#fff;
+  --text:#000; --mute:#3d3d3d; --accent:#000; --accent-ink:#fff; --wave:#000; --wave-dim:#8c8c8c; --env:#5c5c5c;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;overflow-x:hidden}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 var(--sans);
+  padding:max(16px,env(safe-area-inset-top)) 16px calc(112px + env(safe-area-inset-bottom));}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.top{max-width:1100px;margin:0 auto 16px;display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:12px}
+.top h1{margin:0;font-size:1.9rem;letter-spacing:-.02em}
+.top p{margin:2px 0 0;color:var(--mute)}
+.grid{max-width:1100px;margin:0 auto;display:grid;gap:14px;
+  grid-template-areas:"stage" "presets" "controls" "library"}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px;min-width:0}
+.stage{grid-area:stage}.presets{grid-area:presets}.controls{grid-area:controls}.library{grid-area:library}
+h2{margin:0 0 10px;font-size:1.05rem}
+h3{margin:14px 0 8px;font-size:.9rem;color:var(--mute);font-weight:600}
+
+/* scope */
+#scope{display:block;width:100%;height:150px;border-radius:10px;background:var(--field);
+  background-image:linear-gradient(var(--line) 1px,transparent 1px);background-size:100% 37.5px;
+  background-blend-mode:soft-light}
+#scope{transition:box-shadow .15s}
+#scope.playing{box-shadow:0 0 0 2px var(--text)}
+.meta{display:flex;justify-content:space-between;gap:8px;margin:8px 2px 0;font-size:.9rem}
+#soundInfo{color:var(--mute);font-family:var(--mono);font-size:.8rem}
+
+/* === CONTROLS === */
+.btn:disabled{opacity:.5;cursor:default}
+.btn[aria-pressed=true]{background:var(--wave);border-color:var(--wave);color:var(--accent-ink);font-weight:700}
+.aux,.tools{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.aux .btn{flex:1 1 120px}.tools .btn{flex:1 1 auto}
+/* buttons */
+.btn,.chips button,.seg button,select,input[type=text]{font:inherit;color:var(--text)}
+.btn,.chips button,.seg button{min-height:48px;padding:0 16px;border-radius:12px;border:1px solid var(--line);
+  background:var(--raise);cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.btn:hover,.chips button:hover,.seg button:hover{border-color:var(--mute)}
+.btn:active,.chips button:active{transform:translateY(1px)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:700;flex:1 1 90px}
+.btn.small{min-height:44px;padding:0 12px;font-size:.9rem}
+:focus-visible{outline:3px solid var(--wave);outline-offset:2px}
+.chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px}
+.chips button{text-align:left}
+.chips button.on{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+
+/* action bar: fixed to the bottom on small screens so Play is always reachable */
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.sel select{min-height:48px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--raise)}
+.status{margin:10px 2px 0;font-size:.88rem;color:var(--mute);min-height:1.3em;word-break:break-word}
+.status a{color:var(--wave)}
+@media (max-width:859px){
+  .bar{position:fixed;left:0;right:0;bottom:0;margin:0;z-index:5;background:var(--panel);
+    border-top:1px solid var(--line);padding:10px 12px calc(10px + env(safe-area-inset-bottom))}
+  .bar .btn{flex:1 1 auto}
+}
+
+/* synth */
+.seg{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:6px}
+.seg button{padding:0 4px;text-align:center}
+.seg button[aria-pressed=true]{background:var(--wave);border-color:var(--wave);color:var(--accent-ink);font-weight:700}
+.sliders{display:grid;gap:4px 24px;margin-top:6px}
+.field{display:grid;grid-template-columns:1fr auto;align-items:center;column-gap:8px;margin:8px 0}
+.field .lbl{font-size:.95rem}
+.field output{font-family:var(--mono);font-size:.85rem;color:var(--wave)}
+.field input[type=range]{grid-column:1/-1}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:36px;background:transparent;touch-action:pan-y;margin:0}
+input[type=range]::-webkit-slider-runnable-track{height:8px;border-radius:4px;background:var(--raise);border:1px solid var(--line)}
+input[type=range]::-moz-range-track{height:8px;border-radius:4px;background:var(--raise);border:1px solid var(--line)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:28px;height:28px;border-radius:50%;background:var(--accent);border:3px solid var(--bg);margin-top:-12px}
+input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:var(--accent);border:3px solid var(--bg)}
+
+/* library */
+.save{display:flex;gap:8px}
+.save input{flex:1;min-width:0;min-height:48px;padding:0 12px;border-radius:12px;border:1px solid var(--line);background:var(--field)}
+.lib{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:8px}
+.lib li{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px;border:1px solid var(--line);border-radius:12px;background:var(--item)}
+.lib .nm{flex:1 1 100%;text-align:left;background:none;border:0;color:var(--text);font:inherit;font-weight:600;padding:4px;cursor:pointer;min-height:36px;overflow-wrap:anywhere}
+.lib .empty{color:var(--mute);border-style:dashed}
+
+@media (min-width:860px){
+  body{padding-bottom:32px}
+  .grid{grid-template-columns:minmax(0,1fr) 360px;grid-template-areas:"stage presets" "controls library";align-items:start}
+  .sliders{grid-template-columns:1fr 1fr}
+  .lib .nm{flex:1 1 auto}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>Blipsmith</h1>
+    <p>Make retro and interface sounds in your browser.</p>
+  </div>
+  <button id="themeBtn" class="btn" type="button" aria-label="Switch theme">Theme</button>
+</header>
+
+<main class="grid">
+
+  <!-- Waveform preview + main actions -->
+  <section class="panel stage" aria-label="Preview">
+    <canvas id="scope" aria-label="Waveform of the current sound" role="img"></canvas>
+    <div class="meta"><span id="soundName">Custom sound</span><span id="soundInfo"></span></div>
+    <div class="aux">
+      <button id="stopBtn" class="btn" type="button">Stop</button>
+      <button id="varBtn" class="btn" type="button">Test variation</button>
+      <button id="loopBtn" class="btn" type="button" aria-pressed="false">Loop</button>
+    </div>
+    <div class="bar">
+      <button id="playBtn" class="btn primary" type="button">Play</button>
+      <button id="randBtn" class="btn" type="button">Randomize</button>
+      <label class="sel"><span class="sr">Randomize category</span>
+        <select id="randCat"><option value="any">All</option><option value="ui">UI</option><option value="game">Game</option></select>
+      </label>
+      <button id="exportBtn" class="btn" type="button">Export WAV</button>
+      <button id="saveTopBtn" class="btn" type="button">Save</button>
+    </div>
+    <p id="status" class="status" role="status" aria-live="polite">Pick a preset or press Play. Shortcuts: Space plays, R randomizes, V varies, L loops.</p>
+  </section>
+
+  <!-- One-click presets -->
+  <section class="panel presets" aria-label="Presets">
+    <h2>Presets</h2>
+    <h3>UI</h3>
+    <div class="chips" id="presetsUI"></div>
+    <h3>Game</h3>
+    <div class="chips" id="presetsGame"></div>
+  </section>
+
+  <!-- Synth controls -->
+  <section class="panel controls" aria-label="Synthesizer">
+    <h2>Synth</h2>
+    <div class="field">
+      <span class="lbl" id="waveLbl">Waveform</span>
+      <div class="seg" id="waveSeg" role="group" aria-labelledby="waveLbl">
+        <button type="button" data-wave="sine">Sine</button>
+        <button type="button" data-wave="square">Square</button>
+        <button type="button" data-wave="triangle">Triangle</button>
+        <button type="button" data-wave="sawtooth">Saw</button>
+      </div>
+    </div>
+    <div class="sliders">
+      <label class="field"><span class="lbl">Start frequency</span><output></output><input type="range" data-key="f0" min="20" max="5000" step="1"></label>
+      <label class="field"><span class="lbl">End frequency</span><output></output><input type="range" data-key="f1" min="20" max="5000" step="1"></label>
+      <label class="field"><span class="lbl">Pitch jump</span><output></output><input type="range" data-key="jump" min="-12" max="12" step="1"></label>
+      <label class="field"><span class="lbl">Duration</span><output></output><input type="range" data-key="dur" min="0.03" max="1.5" step="0.01"></label>
+      <label class="field"><span class="lbl">Attack</span><output></output><input type="range" data-key="attack" min="0" max="0.3" step="0.001"></label>
+      <label class="field"><span class="lbl">Decay</span><output></output><input type="range" data-key="decay" min="0.01" max="1.5" step="0.01"></label>
+      <label class="field"><span class="lbl">Noise mix</span><output></output><input type="range" data-key="noise" min="0" max="1" step="0.01"></label>
+      <label class="field"><span class="lbl">Low-pass cutoff</span><output></output><input type="range" data-key="lp" min="200" max="12000" step="50"></label>
+      <label class="field"><span class="lbl">Volume</span><output></output><input type="range" data-key="vol" min="0" max="1" step="0.01"></label>
+    </div>
+  </section>
+
+  <!-- Saved sounds -->
+  <section class="panel library" aria-label="Saved sounds">
+    <h2>Saved sounds</h2>
+    <div class="save">
+      <input id="saveName" type="text" maxlength="40" placeholder="Name this sound" aria-label="Sound name" autocomplete="off">
+      <button id="saveBtn" class="btn" type="button">Save</button>
+    </div>
+    <div class="tools">
+      <button id="expAllBtn" class="btn small" type="button">Export all (.wav)</button>
+      <button id="expJsonBtn" class="btn small" type="button">Backup JSON</button>
+      <button id="impJsonBtn" class="btn small" type="button">Import JSON</button>
+      <input id="impFile" type="file" accept="application/json,.json" hidden>
+    </div>
+    <ul id="libList" class="lib"></ul>
+  </section>
+</main>
+
+<script>
+/* Blipsmith – retro & UI SFX generator. Vanilla JS + Web Audio, fully client-side.
+ * Flow: params -> render() via OfflineAudioContext -> AudioBuffer -> play / draw / WAV export.
+ * Playback and export use the same rendered buffer, so what you hear is what you save. */
+'use strict';
+
+const SR = 44100;                       // render + WAV sample rate
+const LIB_KEY = 'blipsmith.library.v1'; // localStorage key
+const $ = (s, r = document) => r.querySelector(s);
+
+/* === ADS HOOKS === */
+/* Everything ad-related goes through this object so the rest of the app never changes. */
+const AdHooks = {
+  // TODO: Unity Ads hook - init SDK here once the native wrapper exists
+  init() {},
+  // TODO: Unity Ads hook - export/pack milestone (e.g. interstitial after every Nth export)
+  onMilestone(name, info) { /* name: 'export' | 'save' */ },
+  // TODO: Unity Ads hook - show interstitial (e.g. after every Nth export)
+  showInterstitial(placement) {},
+  // TODO: Unity Ads hook - rewarded ad (e.g. unlock a sound pack)
+  showRewarded(placement, onReward) {},
+};
+
+/* === PRESETS: [WAVE, F0, F1, DUR, ATTACK, DECAY, VOL, NOISE, JUMP(SEMITONES), LP(HZ)] === */
+const P = (wave, f0, f1, dur, attack, decay, vol, noise, jump = 0, lp = 12000) =>
+  ({ wave, f0, f1, dur, attack, decay, vol, noise, jump, lp });
+const PRESETS = {
+  UI: {
+    'Click': P('square', 900, 300, 0.05, 0.001, 0.04, 0.5, 0),
+    'Hover':   P('triangle', 1800, 1500, 0.03, 0.001, 0.025, 0.4, 0),
+    'Success':P('sine', 660, 660, 0.45, 0.005, 0.4, 0.6, 0, 7),
+    'Error':   P('sawtooth', 160, 110, 0.35, 0.002, 0.3, 0.5, 0.1, 0, 4000),
+    'Toggle': P('sine', 600, 150, 0.09, 0.001, 0.08, 0.7, 0.05),
+    'Text blip':    P('square', 520, 480, 0.045, 0.001, 0.04, 0.35, 0),
+  },
+  Game: {
+    'Jump':         P('square', 220, 680, 0.22, 0.002, 0.2, 0.45, 0),
+    'Coin':P('square', 988, 988, 0.3, 0.001, 0.28, 0.4, 0, 5),
+    'Hit': P('sawtooth', 220, 60, 0.2, 0.001, 0.18, 0.6, 0.5, 0, 7000),
+    'Laser':P('sawtooth', 1800, 120, 0.25, 0.001, 0.22, 0.45, 0),
+    'Explosion':    P('sawtooth', 140, 30, 1.1, 0.005, 0.95, 0.8, 0.85, 0, 1500),
+    'Powerup':      P('square', 330, 660, 0.4, 0.002, 0.35, 0.4, 0, 7),
+    'Hurt':         P('sawtooth', 380, 140, 0.3, 0.002, 0.27, 0.55, 0.15, 0, 3500),
+  },
+};
+
+/* === STATE + CONTROL WIRING === */
+let params = { ...PRESETS.UI['Click'] };
+let soundName = 'Click';
+const sliders = [...document.querySelectorAll('input[type=range][data-key]')];
+const fmt = {
+  f0: v => `${v} Hz`, f1: v => `${v} Hz`, dur: v => `${(+v).toFixed(2)} s`,
+  attack: v => `${Math.round(v * 1000)} ms`, decay: v => `${(+v).toFixed(2)} s`,
+  vol: v => `${Math.round(v * 100)}%`, noise: v => `${Math.round(v * 100)}%`,
+  jump: v => `${v > 0 ? '+' : ''}${v} st`, lp: v => `${v} Hz`,
+};
+
+function setStatus(html) { $('#status').innerHTML = html; }
+
+/** Push `params` into the UI. */
+function syncUI() {
+  if (params.lp == null) params.lp = 12000;
+  sliders.forEach(el => {
+    el.value = params[el.dataset.key];
+    $('output', el.parentElement).textContent = fmt[el.dataset.key](params[el.dataset.key]);
+  });
+  document.querySelectorAll('#waveSeg button').forEach(b =>
+    b.setAttribute('aria-pressed', String(b.dataset.wave === params.wave)));
+  $('#soundName').textContent = soundName;
+  $('#soundInfo').textContent = `${params.wave} · ${params.f0}→${params.f1} Hz · ${(+params.dur).toFixed(2)}s · ~${((44 + Math.ceil(params.dur * SR) * 2) / 1024).toFixed(1)} KB`;
+}
+
+sliders.forEach(el => {
+  el.addEventListener('input', () => {
+    params[el.dataset.key] = +el.value; soundName = 'Custom sound';
+    syncUI(); clearPresetHighlight(); drawSoon();
+  });
+  el.addEventListener('change', () => play());
+});
+$('#waveSeg').addEventListener('click', e => {
+  const b = e.target.closest('button[data-wave]'); if (!b) return;
+  params.wave = b.dataset.wave; soundName = 'Custom sound';
+  syncUI(); clearPresetHighlight(); play();
+});
+
+/* === SYNTH ENGINE === */
+async function render(p) {
+  p = { lp: 12000, jump: 0, ...p };
+  const len = Math.max(1, Math.ceil(p.dur * SR));
+  const oc = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, len, SR);
+
+  const env = oc.createGain();
+  const fade = Math.min(0.005, p.dur / 4);
+  const atk = Math.min(p.attack, p.dur / 2);
+  const decayEnd = Math.max(atk + 0.001, Math.min(atk + p.decay, p.dur - fade));
+  const decaySpan = Math.max(0.001, p.decay);
+  const floor = 0.0001;
+  const endLevel = p.vol * Math.pow(floor / Math.max(p.vol, floor), (decayEnd - atk) / decaySpan);
+  env.gain.setValueAtTime(0, 0);
+  env.gain.linearRampToValueAtTime(p.vol, Math.max(atk, 0.0005));
+  env.gain.exponentialRampToValueAtTime(Math.max(endLevel, floor), Math.max(decayEnd, atk + 0.0005));
+  env.gain.linearRampToValueAtTime(0, p.dur);
+  const lpf = oc.createBiquadFilter(); lpf.type = 'lowpass'; lpf.frequency.value = Math.max(20, p.lp);
+  env.connect(lpf).connect(oc.destination);
+
+  if (p.noise < 1) {
+    const osc = oc.createOscillator(), og = oc.createGain();
+    osc.type = p.wave;
+    osc.frequency.setValueAtTime(Math.max(1, p.f0), 0);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(1, p.f1), p.dur);
+    if (p.jump) osc.detune.setValueAtTime(p.jump * 100, p.dur * 0.4);
+    og.gain.value = 1 - p.noise;
+    osc.connect(og).connect(env); osc.start(0); osc.stop(p.dur);
+  }
+  if (p.noise > 0) {
+    const nb = oc.createBuffer(1, len, SR), d = nb.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    const ns = oc.createBufferSource(), ng = oc.createGain();
+    ns.buffer = nb; ng.gain.value = p.noise;
+    ns.connect(ng).connect(env); ns.start(0); ns.stop(p.dur);
+  }
+  return oc.startRendering();
+}
+
+/* === PLAYBACK + MOBILE AUDIOCONTEXT UNLOCK === */
+let ctx = null, current = null, loopOn = false;
+function unlock() {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) { setStatus('Web Audio is not supported in this browser.'); return null; }
+  if (!ctx) ctx = new AC();
+  if (ctx.state !== 'running') {
+    ctx.resume().catch(() => {});
+    const s = ctx.createBufferSource(); s.buffer = ctx.createBuffer(1, 1, 22050);
+    s.connect(ctx.destination); s.start(0);
+  }
+  return ctx;
+}
+['pointerdown', 'click', 'keydown', 'touchend'].forEach(ev =>
+  window.addEventListener(ev, () => { if (!ctx || ctx.state !== 'running') unlock(); }, { passive: true }));
+
+function stopAudio(disableLoop = false) {
+  if (disableLoop && loopOn) {
+    loopOn = false;
+    $('#loopBtn').setAttribute('aria-pressed', 'false');
+  }
+  if (current) {
+    try { current.loop = false; current.stop(); } catch (e) {}
+    current = null;
+  }
+  cancelAnimationFrame(raf);
+  canvas.classList.remove('playing');
+  paint(-1);
+}
+
+async function play(p = params, opts = {}) {
+  const c = unlock(); if (!c) return;
+  try {
+    const buf = await render(p);
+    stopAudio(false);
+    const src = c.createBufferSource(); src.buffer = buf; src.connect(c.destination);
+    const shouldLoop = loopOn && !opts.once;
+    src.loop = shouldLoop;
+    src.onended = () => {
+      if (current === src && !src.loop) {
+        current = null;
+        cancelAnimationFrame(raf);
+        canvas.classList.remove('playing');
+        paint(-1);
+      }
+    };
+    src.start(); current = src;
+    draw(buf, p); animate(buf.duration, shouldLoop);
+  } catch (err) { setStatus('Could not play: ' + err.message); }
+}
+
+/* === WAVEFORM + ENVELOPE VISUALIZER === */
+const canvas = $('#scope');
+let lastBuf = null, lastParams = null, cols = null, colsW = 0, raf = 0, drawTimer = 0;
+
+function envAt(t, p) {
+  const fade = Math.min(0.005, p.dur / 4), atk = Math.min(p.attack, p.dur / 2);
+  const dEnd = Math.max(atk + 0.001, Math.min(atk + p.decay, p.dur - fade));
+  const decaySpan = Math.max(0.001, p.decay);
+  const floor = 0.0001, v = Math.max(p.vol, floor);
+  const endLvl = Math.max(p.vol * Math.pow(floor / v, (dEnd - atk) / decaySpan), floor);
+  if (t < atk) return p.vol * (t / Math.max(atk, 0.0005));
+  if (t < dEnd) return p.vol * Math.pow(endLvl / v, (t - atk) / Math.max(dEnd - atk, 0.0005));
+  return endLvl * Math.max(0, (p.dur - t) / Math.max(p.dur - dEnd, 0.0005));
+}
+
+function paint(prog = -1) {
+  const w = canvas.clientWidth, h = canvas.clientHeight; if (!lastBuf || !w) return;
+  const dpr = window.devicePixelRatio || 1;
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+    canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); cols = null;
+  }
+  const g = canvas.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+  const mid = h / 2;
+  if (!cols || colsW !== w) {
+    const d = lastBuf.getChannelData(0), step = Math.max(1, Math.floor(d.length / w));
+    cols = new Float32Array(w * 2); colsW = w;
+    for (let x = 0; x < w; x++) {
+      let lo = 1, hi = -1;
+      for (let i = 0; i < step; i++) { const v = d[x * step + i] || 0; if (v < lo) lo = v; if (v > hi) hi = v; }
+      cols[x * 2] = lo; cols[x * 2 + 1] = hi;
+    }
+  }
+  const strokeCols = (from, to, color) => {
+    g.strokeStyle = color; g.lineWidth = 1.5; g.beginPath();
+    for (let x = from; x < to; x++) { g.moveTo(x + .5, mid - cols[x * 2 + 1] * mid * .95); g.lineTo(x + .5, mid - cols[x * 2] * mid * .95); }
+    g.stroke();
+  };
+  const s = prog < 0 ? w : Math.max(0, Math.min(w, Math.floor(prog * w)));
+  const cs = getComputedStyle(document.documentElement), col = n => cs.getPropertyValue(n).trim();
+  strokeCols(0, s, col('--wave')); strokeCols(s, w, col('--wave-dim'));
+  g.strokeStyle = col('--env'); g.lineWidth = 1.5; g.setLineDash([5, 4]);
+  for (const sign of [1, -1]) {
+    g.beginPath();
+    for (let x = 0; x <= w; x += 2) {
+      const y = mid - sign * envAt(x / w * lastParams.dur, lastParams) * mid * .95;
+      x ? g.lineTo(x, y) : g.moveTo(x, y);
+    }
+    g.stroke();
+  }
+  g.setLineDash([]);
+  if (prog >= 0) { g.fillStyle = col('--text'); g.fillRect(prog * w - 1, 0, 2, h); }
+}
+function draw(buf, p) { lastBuf = buf; lastParams = { ...p }; cols = null; paint(-1); }
+function drawSoon() { clearTimeout(drawTimer); drawTimer = setTimeout(async () => { const p = { ...params }; draw(await render(p), p); }, 60); }
+function animate(dur, loop = false) {
+  cancelAnimationFrame(raf);
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const t0 = performance.now(); canvas.classList.add('playing');
+  const tick = now => {
+    let pr = (now - t0) / 1000 / dur;
+    if (loop && loopOn) pr %= 1;
+    if (!loop && pr >= 1) { canvas.classList.remove('playing'); paint(-1); return; }
+    paint(pr); raf = requestAnimationFrame(tick);
+  };
+  raf = requestAnimationFrame(tick);
+}
+window.addEventListener('resize', () => paint(-1));
+
+/* === WAV EXPORT === */
+function encodeWav(buf) {
+  const d = buf.getChannelData(0), n = d.length, view = new DataView(new ArrayBuffer(44 + n * 2));
+  const str = (o, s) => [...s].forEach((c, i) => view.setUint8(o + i, c.charCodeAt(0)));
+  str(0, 'RIFF'); view.setUint32(4, 36 + n * 2, true); str(8, 'WAVE'); str(12, 'fmt ');
+  view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+  view.setUint32(24, buf.sampleRate, true); view.setUint32(28, buf.sampleRate * 2, true);
+  view.setUint16(32, 2, true); view.setUint16(34, 16, true); str(36, 'data'); view.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) {
+    const s = Math.max(-1, Math.min(1, d[i]));
+    view.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+  }
+  return new Blob([view], { type: 'audio/wav' });
+}
+const slug = s => (s || 'sound').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'sound';
+
+/** Android app: WebView can't download blob: URLs, so hand the bytes to the native bridge. Resolves true if handled. */
+function nativeSave(blob, file, quiet) {
+  if (!window.AndroidBridge) return Promise.resolve(false);
+  return new Promise(res => {
+    const fr = new FileReader();
+    fr.onload = () => {
+      try {
+        const loc = AndroidBridge.saveFile(file, blob.type || 'application/octet-stream', String(fr.result).split(',')[1]);
+        if (loc && !quiet) setStatus(`Saved <b>${file}</b> to ${loc}.`);
+        else if (!loc) setStatus('Could not save ' + file);
+        res(true);
+      } catch (e) { res(false); }
+    };
+    fr.onerror = () => res(false);
+    fr.readAsDataURL(blob);
+  });
+}
+async function exportWav(p, name, quiet = false) {
+  try {
+    const blob = encodeWav(await render(p)), file = `${slug(name)}.wav`, url = URL.createObjectURL(blob);
+    const native = await nativeSave(blob, file, quiet);
+    if (!native) { const a = document.createElement('a'); a.href = url; a.download = file; document.body.appendChild(a); a.click(); a.remove(); }
+    if (!quiet && !native) setStatus(`Exported <b>${file}</b>. If nothing downloaded, <a href="${url}" download="${file}" target="_blank" rel="noopener">tap here to save it</a>.`);
+    setTimeout(() => URL.revokeObjectURL(url), 5 * 60 * 1000);
+    // TODO: Unity Ads hook - export/pack milestone
+    if (!quiet) AdHooks.onMilestone('export', { file });
+  } catch (err) { setStatus('Export failed: ' + err.message); }
+}
+
+/* === PRESETS === */
+function clearPresetHighlight() { document.querySelectorAll('.chips button.on').forEach(b => b.classList.remove('on')); }
+function buildPresets() {
+  for (const [group, items] of Object.entries(PRESETS)) {
+    const box = $('#presets' + group);
+    for (const [label, p] of Object.entries(items)) {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = label;
+      b.addEventListener('click', () => {
+        params = { ...p }; soundName = label; syncUI();
+        clearPresetHighlight(); b.classList.add('on'); play();
+      });
+      box.appendChild(b);
+    }
+  }
+}
+
+/* === RANDOMIZER === */
+const rnd = (a, b) => a + Math.random() * (b - a);
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+function randomParams(cat) {
+  if (cat === 'any') cat = pick(['ui', 'game']);
+  const ui = cat === 'ui';
+  const f0 = Math.round(ui ? rnd(400, 2400) : Math.exp(rnd(Math.log(80), Math.log(1800))));
+  const ratio = ui ? rnd(0.6, 1.6) : (Math.random() < .6 ? rnd(0.08, 0.5) : rnd(1.5, 3.5));
+  const dur = +(ui ? rnd(0.04, 0.3) : rnd(0.15, 0.9)).toFixed(2);
+  return {
+    wave: pick(ui ? ['sine', 'triangle', 'square'] : ['sine', 'square', 'triangle', 'sawtooth']),
+    f0, f1: Math.round(clamp(f0 * ratio, 20, 5000)), dur,
+    attack: +(ui ? rnd(0.001, 0.01) : rnd(0.001, 0.03)).toFixed(3),
+    decay: +clamp(dur * rnd(0.6, 1), 0.01, 1.5).toFixed(2),
+    vol: +(ui ? 0.5 : 0.6).toFixed(2),
+    noise: ui ? (Math.random() < .1 ? 0.1 : 0) : (Math.random() < .4 ? +rnd(0.2, 0.9).toFixed(2) : 0),
+    jump: Math.random() < (ui ? .35 : .2) ? pick([3, 5, 7, 12, -5]) : 0,
+    lp: ui || Math.random() < .5 ? 12000 : Math.round(rnd(1500, 8000) / 50) * 50,
+  };
+}
+
+/* === SAVED LIBRARY === */
+function loadLib() { try { return JSON.parse(localStorage.getItem(LIB_KEY)) || []; } catch (e) { return []; } }
+function storeLib(list) {
+  try { localStorage.setItem(LIB_KEY, JSON.stringify(list)); return true; }
+  catch (e) { setStatus('Could not save: browser storage is unavailable or full.'); return false; }
+}
+function renderLib() {
+  const ul = $('#libList'); ul.innerHTML = '';
+  const list = loadLib();
+  if (!list.length) {
+    ul.innerHTML = '<li class="empty">Nothing saved yet. Name a sound and select Save.</li>'; return;
+  }
+  list.forEach(item => {
+    const li = document.createElement('li');
+    const mk = (txt, fn, cls = 'btn small') => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = cls; b.textContent = txt;
+      b.addEventListener('click', fn); li.appendChild(b); return b;
+    };
+    const nm = mk(item.name, () => { params = { ...item.params }; soundName = item.name; syncUI(); clearPresetHighlight(); play(); }, 'nm');
+    nm.title = 'Load into the synth and play';
+    mk('Play', () => play(item.params));
+    mk('Export WAV', () => exportWav(item.params, item.name));
+    mk('Delete', () => {
+      storeLib(loadLib().filter(x => x.id !== item.id)); renderLib(); setStatus(`Deleted “${item.name}”.`);
+    });
+    ul.appendChild(li);
+  });
+}
+
+const RANGES = { f0: [20, 5000], f1: [20, 5000], dur: [0.03, 1.5], attack: [0, 0.3], decay: [0.01, 1.5], vol: [0, 1], noise: [0, 1], jump: [-12, 12], lp: [200, 12000] };
+function sanitize(p) {
+  if (!p || !['sine', 'square', 'triangle', 'sawtooth'].includes(p.wave)) return null;
+  const o = { wave: p.wave };
+  for (const [k, [a, b]] of Object.entries(RANGES)) {
+    const v = p[k] == null && k === 'lp' ? 12000 : p[k] == null && k === 'jump' ? 0 : +p[k];
+    if (!Number.isFinite(v)) return null;
+    o[k] = Math.min(b, Math.max(a, v));
+  }
+  return o;
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function downloadBlob(blob, file) {
+  if (window.AndroidBridge) { nativeSave(blob, file, false); return null; }
+  const url = URL.createObjectURL(blob), a = document.createElement('a');
+  a.href = url; a.download = file; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5 * 60 * 1000); return url;
+}
+let bulkBusy = false;
+async function exportAll() {
+  const list = loadLib();
+  if (!list.length) return setStatus('Nothing to export yet. Save a sound first.');
+  if (bulkBusy) return; bulkBusy = true; $('#expAllBtn').disabled = true;
+  for (let i = 0; i < list.length; i++) {
+    setStatus(`Exporting ${i + 1} of ${list.length}: ${list[i].name}…`);
+    await exportWav(list[i].params, list[i].name, true);
+    await sleep(450);
+  }
+  setStatus(`Exported ${list.length} WAV files. If some are missing, allow multiple downloads for this page and run it again.`);
+  // TODO: Unity Ads hook - export/pack milestone (bulk export)
+  AdHooks.onMilestone('export', { bulk: true, count: list.length });
+  bulkBusy = false; $('#expAllBtn').disabled = false;
+}
+function backupJson() {
+  const list = loadLib();
+  if (!list.length) return setStatus('Nothing to back up yet.');
+  const blob = new Blob([JSON.stringify({ app: 'blipsmith', version: 1, sounds: list }, null, 2)], { type: 'application/json' });
+  const url = downloadBlob(blob, 'blipsmith-backup.json');
+  if (url) setStatus(`Backup of ${list.length} sounds created. If nothing downloaded, <a href="${url}" download="blipsmith-backup.json" target="_blank" rel="noopener">tap here to save it</a>.`);
+}
+async function importJson(file) {
+  try {
+    const data = JSON.parse(await file.text()), src = Array.isArray(data) ? data : data.sounds;
+    if (!Array.isArray(src)) throw new Error('no sounds list found');
+    const list = loadLib(); let ok = 0;
+    for (const it of src) {
+      const p = it && sanitize(it.params); if (!p) continue;
+      list.push({ id: Date.now().toString(36) + (ok++).toString(36), name: String(it.name || 'Imported').slice(0, 40), params: p });
+    }
+    if (!ok) setStatus('No valid sounds found in that file.');
+    else if (storeLib(list)) { renderLib(); setStatus(`Imported ${ok} of ${src.length} sounds.`); }
+  } catch (err) { setStatus('Import failed: ' + err.message); }
+}
+$('#expAllBtn').addEventListener('click', exportAll);
+$('#expJsonBtn').addEventListener('click', backupJson);
+$('#impJsonBtn').addEventListener('click', () => $('#impFile').click());
+$('#impFile').addEventListener('change', e => { const f = e.target.files[0]; if (f) importJson(f); e.target.value = ''; });
+
+function saveCurrent() {
+  const name = $('#saveName').value.trim() || soundName;
+  const list = loadLib(); list.unshift({ id: Date.now().toString(36), name, params: { ...params } });
+  if (storeLib(list)) {
+    renderLib(); $('#saveName').value = ''; setStatus(`Saved “${name}”.`);
+    // TODO: Unity Ads hook - export/pack milestone (e.g. count saves toward a rewarded unlock)
+    AdHooks.onMilestone('save', { name });
+  }
+}
+$('#saveBtn').addEventListener('click', saveCurrent);
+$('#saveTopBtn').addEventListener('click', saveCurrent);
+$('#saveName').addEventListener('keydown', e => { if (e.key === 'Enter') saveCurrent(); });
+
+/* === MAIN BUTTONS + SHORTCUTS === */
+$('#playBtn').addEventListener('click', () => play());
+$('#stopBtn').addEventListener('click', () => { stopAudio(true); setStatus('Stopped.'); });
+const loopBtn = $('#loopBtn');
+function setLoop(on) {
+  loopOn = on; loopBtn.setAttribute('aria-pressed', String(on));
+  if (on) play(); else if (current) current.loop = false;
+}
+loopBtn.addEventListener('click', () => setLoop(!loopOn));
+function testVariation() {
+  if (loopOn) setLoop(false);
+  const k = Math.pow(2, rnd(-0.12, 0.12));
+  setStatus(`Variation: pitch ${k >= 1 ? '+' : ''}${((k - 1) * 100).toFixed(1)}%. Press again for another.`);
+  play({ ...params, f0: Math.round(params.f0 * k), f1: Math.round(params.f1 * k) }, { once: true });
+}
+$('#varBtn').addEventListener('click', testVariation);
+$('#exportBtn').addEventListener('click', () => exportWav(params, soundName));
+$('#randBtn').addEventListener('click', () => {
+  params = randomParams($('#randCat').value); soundName = 'Random sound';
+  syncUI(); clearPresetHighlight(); play();
+});
+window.addEventListener('keydown', e => {
+  const t = e.target.tagName;
+  if (t === 'INPUT' && e.target.type === 'text' || t === 'SELECT' || t === 'BUTTON') return;
+  if (e.code === 'Space') { e.preventDefault(); play(); }
+  else if (e.code === 'KeyR') $('#randBtn').click();
+  else if (e.code === 'KeyL') loopBtn.click();
+  else if (e.code === 'KeyV') $('#varBtn').click();
+  else if (e.code === 'Escape') { stopAudio(true); setStatus('Stopped.'); }
+});
+
+/* === BOOT === */
+/* === THEME (white on black / black on white) === */
+const THEME_KEY = 'blipsmith.theme';
+const THEMES = { dark: { label: 'White on black', meta: '#000000' }, light: { label: 'Black on white', meta: '#ffffff' } };
+function applyTheme(t) {
+  document.documentElement.dataset.theme = t;
+  $('#themeBtn').textContent = 'Theme: ' + THEMES[t].label;
+  $('meta[name=theme-color]').content = THEMES[t].meta;
+  paint(-1); // repaint the scope in the new colors
+}
+$('#themeBtn').addEventListener('click', () => {
+  const t = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+  try { localStorage.setItem(THEME_KEY, t); } catch (e) {}
+  applyTheme(t);
+});
+applyTheme(document.documentElement.dataset.theme === 'light' ? 'light' : 'dark');
+
+AdHooks.init();
+buildPresets();
+syncUI();
+renderLib();
+render(params).then(b => draw(b, params));
+</script>
+</body>
+</html>
